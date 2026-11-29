@@ -1,25 +1,59 @@
-// import { Client, Room } from "@colyseus/sdk";
-// import { cli, Options } from "@colyseus/loadtest";
+import { Client, Room } from "@colyseus/sdk";
+import { cli, Options } from "@colyseus/loadtest";
 
-// export async function main(options: Options) {
-//   const client = new Client(options.endpoint);
-//   const room: Room = await client.joinOrCreate(options.roomName, {
-//     // your join options here...
-//   });
+/** Délai avant chaque action, pour suivre la partie à l'œil. */
+const THINK_MS = 1_000;
+/** Probabilité de relancer au minimum quand c'est possible. */
+const RAISE_PROBABILITY = 0.2;
 
-//   console.log("joined successfully!");
+interface BotPlayer {
+  bet: number;
+  chips: number;
+}
 
-//   room.onMessage("message-type", (payload: any) => {
-//     // logic
-//   });
+/** Bot de test : se déclare prêt, puis checke, suit ou relance de temps en temps. */
+export async function main(options: Options) {
+  const client = new Client(options.endpoint);
+  const room: Room = await client.joinOrCreate(options.roomName, {
+    name: `Bot ${options.clientId + 1}`,
+  });
 
-//   room.onStateChange((state: any) => {
-//     console.log("state change:", state);
-//   });
+  room.onMessage("hand", () => {});
+  room.onMessage("showdown", () => {});
+  room.onMessage("error", ({ message }: { message: string }) =>
+    console.warn(room.sessionId, message),
+  );
+  room.onMessage("gameOver", () => void room.leave());
 
-//   room.onLeave((code: number) => {
-//     console.log("left");
-//   });
-// }
+  // Une seule décision par situation : l'état est rediffusé à chaque modification
+  let lastDecision = "";
 
-// cli(main);
+  room.onStateChange((state) => {
+    if (state.currentPlayerId !== room.sessionId) return;
+    const me: BotPlayer | undefined = state.players.get(room.sessionId);
+    if (!me) return;
+
+    const key = `${state.handNumber}-${state.phase}-${state.currentBet}-${me.bet}`;
+    if (key === lastDecision) return;
+    lastDecision = key;
+
+    setTimeout(() => {
+      if (room.state.currentPlayerId !== room.sessionId) return;
+
+      const maxRaiseTo = me.bet + me.chips;
+      const minRaiseTo = Math.min(
+        state.currentBet + state.minRaise,
+        maxRaiseTo,
+      );
+      if (maxRaiseTo > state.currentBet && Math.random() < RAISE_PROBABILITY) {
+        room.send("raise", { amount: minRaiseTo });
+      } else {
+        room.send(me.bet < state.currentBet ? "call" : "check");
+      }
+    }, THINK_MS);
+  });
+
+  room.send("ready");
+}
+
+cli(main);

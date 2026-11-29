@@ -1,9 +1,9 @@
-import { defineServer, /*defineRoom,*/ createRouter } from "colyseus";
+import { defineServer, defineRoom, createRouter } from "colyseus";
 import { playground } from "@colyseus/playground";
 /**
  * Import your Room files
  */
-// import { MyRoom } from "./rooms/MyRoom.js";
+import { GameRoom } from "./rooms/GameRoom.js";
 import { InitApi } from "./backend/core/config/config.js";
 import { createAppRoutes } from "./backend/routes/default.js";
 
@@ -12,7 +12,7 @@ const server = defineServer({
    * Define your room handlers:
    */
   rooms: {
-    // my_room: defineRoom(MyRoom),
+    game_room: defineRoom(GameRoom),
   },
 
   /**
