@@ -1,89 +1,125 @@
 # PinteFlush-back
 
-Backend pour le projet PinteFlush, une application de poker en réalité augmentée. M2 DevIoT, Ynov Nantes
+Backend pour le projet PinteFlush, une application de poker en réalité augmentée. M2 DevIoT, Ynov Nantes.
 
-# Initialisation
+Serveur [Colyseus](https://docs.colyseus.io/) (temps réel) exposant aussi une API REST Express, adossée à une base PostgreSQL.
 
-0. Configuration : copier `.env.example` en `.env` et renseigner les valeurs (`JWT_SECRET` : 32 caractères minimum). L'API refuse de démarrer si une variable manque.
+## Prérequis
 
-1. Création du volume db
+- Node.js **22** ou plus
+- Docker et Docker Compose (pour PostgreSQL)
 
-```bash
-docker volume create pinte_flush_data
-```
-
-2. Création db
-
-```bash
-docker compose up -d
-```
-
-3. Lancement des migrations
-
-```bash
-npm run db:migrate
-```
-
-4. Installation des dépendances et lancement du serveur (rechargement automatique)
+## Installation
 
 ```bash
 npm install
+```
+
+L'installation active automatiquement les hooks Git (Husky), voir [Contribuer](#contribuer).
+
+### 1. Configuration
+
+Copier `.env.example` en `.env` puis renseigner les valeurs :
+
+```bash
+cp .env.example .env
+```
+
+| Variable                                                  | Rôle                                                                                                |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `DB_NAME` | Connexion à PostgreSQL (utilisées par l'API et par `docker compose`)                                |
+| `DATABASE_URL`                                            | URL de connexion utilisée par `dbmate` pour les migrations. Doit correspondre aux valeurs ci-dessus |
+| `JWT_SECRET`                                              | Secret de signature des access tokens, **32 caractères minimum**                                    |
+| `ENV`                                                     | `production` active les cookies `Secure` (HTTPS uniquement)                                         |
+
+Pour générer un `JWT_SECRET` :
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+```
+
+> L'API refuse de démarrer si une variable obligatoire manque ou si `JWT_SECRET` est trop court.
+
+### 2. Base de données
+
+```bash
+# Création du volume (une seule fois, il est déclaré "external" dans compose.yaml)
+docker volume create pinte_flush_data
+
+# Démarrage de PostgreSQL 18 sur le port 5432
+docker compose up -d
+
+# Application des migrations
+npm run db:migrate
+```
+
+> Si un pgsql est déjà lancé sur la machine cela peut bloquer les migrations
+
+## Lancement
+
+```bash
 npm start
 ```
 
-L'API et la room Colyseus écoutent sur `http://localhost:2567`.
+Le serveur démarre en mode watch sur **http://localhost:2567** (modifiable via la variable `PORT`) :
 
-## Commandes utiles
+- API REST : `http://localhost:2567/api`
+- Playground Colyseus : `http://localhost:2567/playground`
 
-| Commande                | Description                                              |
-| ----------------------- | -------------------------------------------------------- |
-| `npm start`             | Lance le serveur en mode watch (`tsx`)                   |
-| `npm run build`         | Compile le projet dans `build/`                          |
-| `npm test`              | Lance les tests (mocha)                                  |
-| `npm run lint`          | Vérifie le code avec ESLint (`lint:fix` pour corriger)   |
-| `npm run format`        | Formate le code avec Prettier (`format:check` pour vérifier) |
-| `npm run db:new <nom>`  | Crée une nouvelle migration                              |
-| `npm run db:migrate`    | Applique les migrations                                  |
-| `npm run db:rollback`   | Annule la dernière migration                             |
-| `npm run bots`          | Lance 2 bots de test sur `game_room`                     |
-| `npm run loadtest`      | Lance 3 clients de test sur `game_room`                  |
+### Build de production
 
-## Dépannage
+```bash
+npm run build                 # compile dans build/
+ENV=production node build/index.js
+```
 
-- `password authentication failed for user "dev"` : vérifier qu'aucun autre PostgreSQL (ex. service Windows `postgresql-x64-14`) n'écoute sur le port 5432. `POSTGRES_USER` et `POSTGRES_PASSWORD` ne sont pris en compte qu'à la première initialisation du volume : si `DB_USER`/`DB_PASSWORD` ont changé, recréer le volume (`docker compose down`, `docker volume rm pinte_flush_data`, puis reprendre l'initialisation à l'étape 1). Cela supprime les données.
+## Scripts
 
-# API
+| Commande                          | Description                                                |
+| --------------------------------- | ---------------------------------------------------------- |
+| `npm start`                       | Serveur en mode watch (`tsx`)                              |
+| `npm run build`                   | Compilation TypeScript dans `build/`                       |
+| `npm test`                        | Tests Mocha (`test/`)                                      |
+| `npm run lint` / `lint:fix`       | ESLint                                                     |
+| `npm run format` / `format:check` | Prettier sur `src/`                                        |
+| `npm run db:new <nom>`            | Crée un nouveau fichier de migration dans `db/migrations/` |
+| `npm run db:migrate`              | Applique les migrations en attente                         |
+| `npm run db:rollback`             | Annule la dernière migration                               |
+| `npm run loadtest`                | Test de charge Colyseus (2 clients sur `my_room`)          |
 
-Toutes les réponses suivent le format `{ success: true, data }` ou `{ success: false, error }`.
-L'authentification passe par des cookies httpOnly : `access_token` (JWT, 1h) et `refresh_token` (opaque, 24 semaines, à usage unique, envoyé uniquement sur `/api/renew`).
+## Structure
 
-| Méthode | Route                 | Auth | Description                                             |
-| ------- | --------------------- | ---- | ------------------------------------------------------- |
-| POST    | `/api/register`       | non  | `{ email, password, firstName, lastName }` → 201 `{ id }` |
-| POST    | `/api/login`          | non  | `{ email, password }` → pose les cookies                |
-| POST    | `/api/renew`          | non  | Renouvelle les deux cookies (rotation du refresh token) |
-| POST    | `/api/auth/logout`    | oui  | Révoque toutes les sessions de l'utilisateur            |
-| GET     | `/api/auth/user/me`   | oui  | Profil complet de l'utilisateur connecté                |
-| GET     | `/api/auth/user/:id`  | oui  | Profil public (sans email, sauf pour soi-même)          |
+```
+src/
+├── index.ts               # Point d'entrée (listen Colyseus)
+├── app.config.ts          # Rooms, routes et montage de l'API Express
+├── rooms/                 # Rooms Colyseus et leurs states
+└── backend/
+    ├── core/              # Base (Controller, Service, Repository…), config, middlewares, utils
+    ├── db/                # Modèles et repositories (Users, Sessions, Games)
+    ├── packages/          # Modules métier : routes / controller / service / dto
+    │   ├── auth/
+    │   └── user/
+    └── routes/            # Routeurs publics et protégés
+db/migrations/             # Migrations SQL (dbmate)
+```
 
-`/login`, `/register` et `/renew` sont limités par IP (respectivement 10, 5 et 30 requêtes / 15 min).
+## Contribuer
 
-# Room de jeu `game_room`
+### Convention de commit
 
-Texas Hold'em No Limit, 2 à 3 joueurs (Colyseus, `ws://<hôte>:2567`). Pas d'authentification pour l'instant : le nom est passé en option `{ name }` au join. La room se verrouille dès que la partie démarre.
+Le hook `commit-msg` impose le format :
 
-Paramètres (`GAME_CONFIG` dans `src/rooms/GameRoom.ts`) : 1000 jetons de départ, blindes 10/20, 30 s par tour (check si possible, sinon couché à l'expiration), 5 s entre deux mains, 30 s pour se reconnecter.
+```
+FEATURE - description
+```
 
-L'état synchronisé est décrit dans `src/rooms/schema/GameState.ts`. Les cartes sont encodées sur 2 caractères (`As`, `Td`, `2c`).
+- `FEATURE` en MAJUSCULES (lettres, `_` ou `-`), par exemple `TECH`, `AUTH`, `GAME`
+- description de 7 à 60 caractères
 
-| Sens              | Message                 | Charge utile                                 |
-| ----------------- | ----------------------- | -------------------------------------------- |
-| client → serveur  | `ready`                 | —                                            |
-| client → serveur  | `fold`, `check`, `call` | —                                            |
-| client → serveur  | `raise`                 | `{ amount }` : mise totale visée sur le tour |
-| serveur → client  | `hand`                  | `{ cards }` : cartes privées du joueur       |
-| serveur → clients | `showdown`              | gagnants, mains dévoilées, joueurs éliminés  |
-| serveur → clients | `gameOver`              | classement `[{ id, name, place }]`           |
-| serveur → client  | `error`                 | `{ message }` : action refusée               |
+Exemple : `TECH - Mise en place de l'api`
 
-La logique de jeu (`src/rooms/poker/`) ne dépend pas de Colyseus et est testée séparément (`npm test`).
+### Hooks et CI
+
+- **pre-commit** : lance `npm run format` (Prettier). Pensez à re-stager les fichiers reformatés.
+- **CI** (GitHub Actions, sur les pull requests vers `main`) : `lint`, `format:check` et `build` sous Node 22.
