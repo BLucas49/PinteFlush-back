@@ -24,12 +24,6 @@ export class ConflictError extends AError {
   }
 }
 
-export class TooManyRequestsError extends AError {
-  constructor(message = "Trop de tentatives, réessayez plus tard") {
-    super(message, 429);
-  }
-}
-
 export class InternalServerError extends AError {
   constructor(message = "Une erreur inattendue est survenue") {
     super(message, 500);
