@@ -10,6 +10,7 @@ export function createUserRoutes(): Router {
   // "/me" doit être déclaré avant "/:id"
   router.get("/me", userController.getMe);
   router.patch("/me", userController.updateMe);
+  router.delete("/me", userController.deleteMe);
   // Image envoyée en binaire brut : le parser JSON global (100 ko) ne la lit pas
   router.put(
     "/me/avatar",
