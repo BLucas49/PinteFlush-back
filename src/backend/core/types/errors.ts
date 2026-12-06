@@ -18,15 +18,15 @@ export class UnauthorizedError extends AError {
   }
 }
 
-export class ConflictError extends AError {
-  constructor(message = "La ressource existe déjà") {
-    super(message, 409);
+export class ForbiddenError extends AError {
+  constructor(message = "Action interdite") {
+    super(message, 403);
   }
 }
 
-export class TooManyRequestsError extends AError {
-  constructor(message = "Trop de tentatives, réessayez plus tard") {
-    super(message, 429);
+export class ConflictError extends AError {
+  constructor(message = "La ressource existe déjà") {
+    super(message, 409);
   }
 }
 

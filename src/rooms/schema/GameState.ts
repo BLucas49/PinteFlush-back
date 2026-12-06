@@ -4,6 +4,8 @@ import { schema, t, type SchemaType } from "@colyseus/schema";
 export const PlayerState = schema(
   {
     sessionId: t.string().default(""),
+    /** Utilisateur (compte) assis à ce siège. */
+    userId: t.string().default(""),
     name: t.string().default(""),
     seat: t.uint8().default(0),
     chips: t.uint32().default(0),
@@ -36,6 +38,13 @@ export const GameState = schema(
     bigBlind: t.uint32().default(0),
     dealerId: t.string().default(""),
     currentPlayerId: t.string().default(""),
+    /** Nombre d'inscrits attendus à la table (figé au lancement depuis le lobby). */
+    expectedPlayers: t.uint8().default(0),
+    /**
+     * Passé ce moment (timestamp ms), la partie démarre sans les absents
+     * dès que 2 joueurs assis sont prêts. 0 une fois la partie démarrée.
+     */
+    startDeadlineAt: t.float64().default(0),
     /** Fin du tour du joueur courant (timestamp ms, horloge serveur). */
     turnEndsAt: t.float64().default(0),
     /** Clé : sessionId. */

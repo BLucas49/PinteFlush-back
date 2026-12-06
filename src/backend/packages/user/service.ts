@@ -1,5 +1,6 @@
 import { AService } from "../../core/base/Service.js";
 import { ConflictError, NotFoundError } from "../../core/types/errors.js";
+import { toAvatarUrl } from "../../core/utils/avatar.js";
 import { isUniqueViolation } from "../../core/utils/pgErrors.js";
 import { UserAvatar } from "../../db/UserAvatars/UserAvatars.model.js";
 import { User } from "../../db/Users/Users.model.js";
@@ -9,10 +10,6 @@ import {
   UpdateProfileInput,
   UserDetails,
 } from "./dto.js";
-
-/** URL versionnée : elle change à chaque nouvel avatar, le client peut la mettre en cache. */
-const toAvatarUrl = (userId: string, updatedAt: Date): string =>
-  `/avatars/${userId}?v=${updatedAt.getTime()}`;
 
 const toPublicUser = (user: User, avatarUrl: string | null): PublicUser => ({
   id: user.id,
