@@ -1,5 +1,12 @@
 import { ARepository } from "../../core/base/Repository.js";
-import { NewUser, User } from "./Users.model.js";
+import { NewUser, User, UserChanges } from "./Users.model.js";
+
+const UPDATABLE_COLUMNS = [
+  "first_name",
+  "last_name",
+  "email",
+  "bio",
+] as const satisfies readonly (keyof UserChanges)[];
 
 export class UsersRepository extends ARepository {
   protected tableName: string = "users";
@@ -31,5 +38,22 @@ export class UsersRepository extends ARepository {
       [u.email, u.first_name, u.last_name, u.password],
     );
     return result.rows[0].id;
+  }
+
+  /** Met à jour les champs fournis et renvoie l'utilisateur, ou null s'il n'existe pas. */
+  public async update(id: string, changes: UserChanges): Promise<User | null> {
+    // Noms de colonnes issus d'une liste fixe, jamais de l'entrée utilisateur
+    const columns = UPDATABLE_COLUMNS.filter(
+      (column) => changes[column] !== undefined,
+    );
+    if (columns.length === 0) return this.findById(id);
+
+    const assignments = columns.map((column, i) => `${column} = $${i + 2}`);
+    const result = await this.query<User>(
+      `UPDATE users SET ${assignments.join(", ")} WHERE id = $1 RETURNING *;`,
+      [id, ...columns.map((column) => changes[column])],
+    );
+
+    return result.rows[0] ?? null;
   }
 }

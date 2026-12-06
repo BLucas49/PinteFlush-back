@@ -2,6 +2,7 @@ import { Pool } from "pg";
 import { UsersRepository } from "./Users/Users.repository.js";
 import { GamesRepository } from "./Games/Games.repository.js";
 import { SessionsRepository } from "./Sessions/Sessions.repository.js";
+import { UserAvatarsRepository } from "./UserAvatars/UserAvatars.repository.js";
 
 export class RepositoryManager {
   private static instance: RepositoryManager;
@@ -9,6 +10,7 @@ export class RepositoryManager {
   private readonly usersRepository: UsersRepository;
   private readonly gamesRepository: GamesRepository;
   private readonly sessionsRepository: SessionsRepository;
+  private readonly userAvatarsRepository: UserAvatarsRepository;
 
   constructor(pool: Pool) {
     RepositoryManager.instance = this;
@@ -16,6 +18,7 @@ export class RepositoryManager {
     this.usersRepository = new UsersRepository(pool);
     this.gamesRepository = new GamesRepository(pool);
     this.sessionsRepository = new SessionsRepository(pool);
+    this.userAvatarsRepository = new UserAvatarsRepository(pool);
   }
 
   public static getInstance(): RepositoryManager {
@@ -48,5 +51,9 @@ export class RepositoryManager {
   }
   public Sessions(): SessionsRepository {
     return this.sessionsRepository;
+  }
+
+  public UserAvatars(): UserAvatarsRepository {
+    return this.userAvatarsRepository;
   }
 }

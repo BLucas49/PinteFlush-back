@@ -9,6 +9,7 @@ import {
   hashPassword,
   verifyPassword,
 } from "../../core/utils/pwd.js";
+import { isUniqueViolation } from "../../core/utils/pgErrors.js";
 import {
   generateRefreshToken,
   hashToken,
@@ -22,14 +23,6 @@ export interface AuthTokens {
   accessToken: string;
   refreshToken: string;
 }
-
-const PG_UNIQUE_VIOLATION = "23505";
-
-const isUniqueViolation = (err: unknown): boolean =>
-  typeof err === "object" &&
-  err !== null &&
-  "code" in err &&
-  err.code === PG_UNIQUE_VIOLATION;
 
 export class AuthService extends AService {
   public login = async ({
