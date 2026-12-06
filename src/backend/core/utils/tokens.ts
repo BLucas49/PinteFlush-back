@@ -20,9 +20,55 @@ export const verifyAccessToken = (token: string): string | null => {
     const payload = jwt.verify(token, getEnv().jwtSecret, {
       algorithms: [JWT_ALGORITHM],
     });
-    return typeof payload === "object" && typeof payload.sub === "string"
+    // Un ticket de table (avec audience) n'ouvre pas une session
+    return typeof payload === "object" &&
+      typeof payload.sub === "string" &&
+      payload.aud === undefined
       ? payload.sub
       : null;
+  } catch {
+    return null;
+  }
+};
+
+/** Durée de validité d'un ticket de table : le temps d'ouvrir la connexion WebSocket. */
+export const TABLE_TICKET_TTL_MS = 5 * 60 * 1000;
+const TABLE_TICKET_AUDIENCE = "game_room";
+
+export interface TableTicket {
+  userId: string;
+  /** Code de la partie : le ticket n'ouvre que cette table. */
+  code: string;
+}
+
+/**
+ * Ticket d'accès à la table Colyseus : les cookies httpOnly ne sont pas lisibles par l'app,
+ * elle obtient ce ticket via l'API puis le transmet à la connexion (client.auth.token).
+ */
+export const signTableTicket = ({ userId, code }: TableTicket): string =>
+  jwt.sign({ code }, getEnv().jwtSecret, {
+    subject: userId,
+    audience: TABLE_TICKET_AUDIENCE,
+    expiresIn: TABLE_TICKET_TTL_MS / 1000,
+    algorithm: JWT_ALGORITHM,
+  });
+
+/** Contenu du ticket, ou null s'il est invalide, expiré ou d'un autre type (access token…). */
+export const verifyTableTicket = (token: unknown): TableTicket | null => {
+  if (typeof token !== "string" || token.length === 0) return null;
+  try {
+    const payload = jwt.verify(token, getEnv().jwtSecret, {
+      algorithms: [JWT_ALGORITHM],
+      audience: TABLE_TICKET_AUDIENCE,
+    });
+    if (
+      typeof payload !== "object" ||
+      typeof payload.sub !== "string" ||
+      typeof payload.code !== "string"
+    ) {
+      return null;
+    }
+    return { userId: payload.sub, code: payload.code };
   } catch {
     return null;
   }

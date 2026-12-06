@@ -26,7 +26,15 @@ export interface GameResponse extends IResponse {
   players: number;
   location: Coordinates;
   createdAt: Date;
+  /** Lancée par le créateur : les joueurs rejoignent la table, le lobby est figé. */
+  startedAt: Date | null;
   endedAt: Date | null;
+}
+
+/** Ticket à passer à la connexion Colyseus (client.auth.token). */
+export interface TableTicketResponse extends IResponse {
+  token: string;
+  expiresIn: number;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -85,14 +93,37 @@ export function parseCreateGameInput(body: unknown): CreateGameInput {
   };
 }
 
+/** Joueur affiché dans le lobby. */
+export interface LobbyPlayer {
+  id: string;
+  firstName: string;
+  lastName: string;
+  elo: number;
+  /** null sans avatar. */
+  avatarUrl: string | null;
+  isCreator: boolean;
+  joinedAt: Date;
+}
+
+/** Partie et joueurs inscrits. `players` reste le nombre maximum de places. */
+export interface GameLobbyResponse extends GameResponse {
+  /** Le créateur en premier, puis par ordre d'arrivée. */
+  members: LobbyPlayer[];
+}
+
 export interface JoinGameInput {
   code: string;
 }
 
 export function parseJoinGameInput(body: unknown): JoinGameInput {
-  const code = readString(body, "code", { max: 20 }).toUpperCase();
+  return { code: parseGameCode(readString(body, "code", { max: 20 })) };
+}
+
+/** Code reçu dans le corps ou dans l'URL, normalisé en majuscules. */
+export function parseGameCode(raw: unknown): string {
+  const code = typeof raw === "string" ? raw.trim().toUpperCase() : "";
   if (!isGameCode(code)) {
     throw new BadRequestError("Code de partie invalide");
   }
-  return { code };
+  return code;
 }

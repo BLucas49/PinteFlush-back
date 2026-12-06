@@ -8,6 +8,10 @@ export function createGameRoutes(): Router {
 
   router.post("/", gameController.create);
   router.post("/join", gameController.join);
+  router.get("/:code", gameController.getLobby);
+  router.post("/:code/leave", gameController.leave);
+  router.post("/:code/start", gameController.start);
+  router.post("/:code/ticket", gameController.ticket);
 
   return router;
 }
