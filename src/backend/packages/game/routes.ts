@@ -7,6 +7,7 @@ export function createGameRoutes(): Router {
   const gameController = new GameController();
 
   router.post("/", gameController.create);
+  router.post("/join", gameController.join);
 
   return router;
 }

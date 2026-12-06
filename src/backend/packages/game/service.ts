@@ -1,9 +1,13 @@
 import { AService } from "../../core/base/Service.js";
-import { InternalServerError } from "../../core/types/errors.js";
+import {
+  ConflictError,
+  InternalServerError,
+  NotFoundError,
+} from "../../core/types/errors.js";
 import { generateGameCode } from "../../core/utils/gameCode.js";
 import { isUniqueViolation } from "../../core/utils/pgErrors.js";
 import { Game } from "../../db/Games/Games.model.js";
-import { CreateGameInput, GameResponse } from "./dto.js";
+import { CreateGameInput, GameResponse, JoinGameInput } from "./dto.js";
 
 /** Collision de code très improbable : quelques essais suffisent largement. */
 const CODE_GENERATION_ATTEMPTS = 5;
@@ -42,5 +46,25 @@ export class GamesService extends AService {
     }
 
     throw new InternalServerError("Impossible de générer un code de partie");
+  };
+
+  /** Rejoindre une partie déjà rejointe n'est pas une erreur : on renvoie la partie. */
+  public joinGame = async (
+    userId: string,
+    { code }: JoinGameInput,
+  ): Promise<GameResponse> => {
+    const result = await this.rManager.Games().joinByCode(code, userId);
+
+    switch (result.status) {
+      case "joined":
+      case "already_joined":
+        return toGameResponse(result.game);
+      case "not_found":
+        throw new NotFoundError("Partie");
+      case "ended":
+        throw new ConflictError("Cette partie est terminée");
+      case "full":
+        throw new ConflictError("Cette partie est complète");
+    }
   };
 }

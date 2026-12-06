@@ -13,3 +13,8 @@ export interface Game {
 }
 
 export type NewGame = Pick<Game, "location" | "name" | "code" | "players">;
+
+/** Résultat d'une tentative pour rejoindre une partie. */
+export type JoinGameResult =
+  | { status: "joined" | "already_joined"; game: Game }
+  | { status: "not_found" | "ended" | "full" };

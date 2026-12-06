@@ -9,6 +9,7 @@ import {
   GAME_MAX_PLAYERS,
   GAME_NAME_MAX_LENGTH,
   parseCreateGameInput,
+  parseJoinGameInput,
 } from "../src/backend/packages/game/dto.js";
 
 const valid = {
@@ -63,6 +64,27 @@ describe("parseCreateGameInput", () => {
         () => parseCreateGameInput({ ...valid, location }),
         BadRequestError,
       );
+    }
+  });
+});
+
+describe("parseJoinGameInput", () => {
+  it("normalise le code (espaces, minuscules)", () => {
+    assert.deepStrictEqual(parseJoinGameInput({ code: " k7mpq2 " }), {
+      code: "K7MPQ2",
+    });
+  });
+
+  it("refuse un code absent, de mauvaise longueur ou avec des caractères exclus", () => {
+    for (const code of [undefined, 123456, "", "K7MPQ", "K7MPQ23", "K7MPQ0"]) {
+      assert.throws(() => parseJoinGameInput({ code }), BadRequestError);
+    }
+  });
+
+  it("accepte tout code généré", () => {
+    for (let i = 0; i < 100; i++) {
+      const code = generateGameCode();
+      assert.strictEqual(parseJoinGameInput({ code }).code, code);
     }
   });
 });

@@ -1,5 +1,5 @@
 import { ARepository } from "../../core/base/Repository.js";
-import { Game, NewGame } from "./Games.model.js";
+import { Game, JoinGameResult, NewGame } from "./Games.model.js";
 
 export class GamesRepository extends ARepository {
   protected tableName: string = "games";
@@ -43,5 +43,41 @@ export class GamesRepository extends ARepository {
     );
 
     return result.rows[0];
+  }
+
+  /**
+   * Inscrit le joueur dans la partie correspondant au code.
+   * La ligne de la partie est verrouillée (FOR UPDATE) le temps de la transaction :
+   * deux joueurs qui rejoignent en même temps passent l'un après l'autre,
+   * donc la partie ne peut pas dépasser son nombre de places.
+   */
+  public async joinByCode(
+    code: string,
+    userId: string,
+  ): Promise<JoinGameResult> {
+    return this.transaction(async (client) => {
+      const games = await client.query<Game>(
+        `SELECT * FROM games WHERE code = $1 FOR UPDATE;`,
+        [code],
+      );
+      const game = games.rows[0];
+      if (game === undefined) return { status: "not_found" };
+
+      const members = await client.query<{ user_id: string }>(
+        `SELECT user_id FROM users_games WHERE game_id = $1;`,
+        [game.id],
+      );
+      if (members.rows.some((m) => m.user_id === userId)) {
+        return { status: "already_joined", game };
+      }
+      if (game.ended_at !== null) return { status: "ended" };
+      if (members.rows.length >= game.players) return { status: "full" };
+
+      await client.query(
+        `INSERT INTO users_games (is_creator, user_id, game_id) VALUES (false, $1, $2);`,
+        [userId, game.id],
+      );
+      return { status: "joined", game };
+    });
   }
 }
