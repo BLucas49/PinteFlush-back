@@ -9,6 +9,11 @@ export interface User {
   created_at: Date;
 }
 
+/** Champs modifiables par l'utilisateur sur son profil. */
+export type UserChanges = Partial<
+  Pick<User, "first_name" | "last_name" | "email" | "bio">
+>;
+
 export type NewUser = Pick<
   User,
   "email" | "first_name" | "last_name" | "password"
