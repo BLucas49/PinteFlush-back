@@ -85,7 +85,7 @@ ENV=production node build/index.js
 | `npm run db:new <nom>`            | Crée un nouveau fichier de migration dans `db/migrations/` |
 | `npm run db:migrate`              | Applique les migrations en attente                         |
 | `npm run db:rollback`             | Annule la dernière migration                               |
-| `npm run loadtest`                | Test de charge Colyseus (2 clients sur `my_room`)          |
+| `GAME_CODE=<code> npm run bots`   | 2 bots qui jouent la partie `<code>` (créée via l'API)     |
 
 ## Structure
 

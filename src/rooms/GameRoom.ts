@@ -1,4 +1,7 @@
-import { Client, Room } from "colyseus";
+import { Client, ErrorCode, Room, ServerError } from "colyseus";
+import { Game } from "../backend/db/Games/Games.model.js";
+import { RepositoryManager } from "../backend/db/RepositoryManager.js";
+import { isGameCode } from "../backend/core/utils/gameCode.js";
 import { GameState, PlayerState } from "./schema/GameState.js";
 import {
   PlayerAction,
@@ -21,6 +24,11 @@ export const GAME_CONFIG = {
 const NAME_MAX_LENGTH = 20;
 
 export interface GameRoomOptions {
+  /**
+   * Code de la partie créée via l'API (POST /api/auth/games).
+   * Sert d'identifiant à la room et de critère de recherche pour joinOrCreate.
+   */
+  code?: unknown;
   /** Injectable pour les tests (paquet imposé). */
   deckFactory?: TableConfig["deckFactory"];
 }
@@ -32,8 +40,18 @@ export interface JoinOptions {
 type Timer = ReturnType<Room["clock"]["setTimeout"]>;
 
 export class GameRoom extends Room<{ state: GameState }> {
-  maxClients = GAME_CONFIG.maxPlayers;
+  /**
+   * Recherche de la partie en base, remplaçable dans les tests (pas de base de données).
+   * La base n'est lue qu'à la création de la room, pas à chaque join.
+   */
+  static findGame = (code: string): Promise<Game | null> =>
+    RepositoryManager.getInstance().Games().findByCode(code);
+
+  maxClients: number = GAME_CONFIG.maxPlayers;
   state = new GameState();
+
+  /** Partie en base associée à la room. */
+  gameId = "";
 
   private table!: PokerTable;
   private turnTimer: Timer | null = null;
@@ -60,8 +78,17 @@ export class GameRoom extends Room<{ state: GameState }> {
     console.log(`[game_room ${this.roomId}] ${message}`);
   }
 
-  onCreate(options: GameRoomOptions = {}) {
-    this.log("room créée");
+  async onCreate(options: GameRoomOptions = {}) {
+    const game = await this.loadGame(options.code);
+    // Le code devient l'id de la room : une seule table par partie, même si
+    // joinOrCreate en recrée une alors que la première est verrouillée (partie lancée).
+    this.roomId = game.code;
+    this.gameId = game.id;
+    this.maxClients = Math.min(game.players, GAME_CONFIG.maxPlayers);
+    this.log(
+      `room créée pour la partie "${game.name}" (${this.maxClients} places)`,
+    );
+
     this.table = new PokerTable({
       startingChips: GAME_CONFIG.startingChips,
       smallBlind: GAME_CONFIG.smallBlind,
@@ -132,6 +159,31 @@ export class GameRoom extends Room<{ state: GameState }> {
 
   onDispose() {
     this.clearTimers();
+  }
+
+  // ------------------------------------------------------------ création
+
+  private async loadGame(code: unknown): Promise<Game> {
+    if (!isGameCode(code)) {
+      throw new ServerError(
+        ErrorCode.MATCHMAKE_INVALID_CRITERIA,
+        "Code de partie invalide",
+      );
+    }
+    const game = await GameRoom.findGame(code);
+    if (!game) {
+      throw new ServerError(
+        ErrorCode.MATCHMAKE_INVALID_CRITERIA,
+        "Partie introuvable",
+      );
+    }
+    if (game.ended_at !== null) {
+      throw new ServerError(
+        ErrorCode.MATCHMAKE_INVALID_CRITERIA,
+        "Cette partie est terminée",
+      );
+    }
+    return game;
   }
 
   // ------------------------------------------------------------ messages

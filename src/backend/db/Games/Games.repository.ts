@@ -13,6 +13,15 @@ export class GamesRepository extends ARepository {
     return result.rows[0] ?? null;
   }
 
+  public async findByCode(code: string): Promise<Game | null> {
+    const result = await this.query<Game>(
+      `SELECT * FROM games WHERE code = $1;`,
+      [code],
+    );
+
+    return result.rows[0] ?? null;
+  }
+
   /**
    * Crée la partie et y inscrit son créateur, en une seule requête :
    * soit les deux lignes sont écrites, soit aucune.

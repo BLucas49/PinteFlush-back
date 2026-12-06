@@ -1,10 +1,7 @@
 import { IResponse } from "../../core/base/Response.js";
 import { BadRequestError } from "../../core/types/errors.js";
 import { readString } from "../../core/utils/validation.js";
-import {
-  GAME_CODE_ALPHABET,
-  GAME_CODE_LENGTH,
-} from "../../core/utils/gameCode.js";
+import { isGameCode } from "../../core/utils/gameCode.js";
 import { GAME_CONFIG } from "../../../rooms/GameRoom.js";
 
 export const GAME_NAME_MAX_LENGTH = 50;
@@ -92,13 +89,9 @@ export interface JoinGameInput {
   code: string;
 }
 
-const GAME_CODE_REGEX = new RegExp(
-  `^[${GAME_CODE_ALPHABET}]{${GAME_CODE_LENGTH}}$`,
-);
-
 export function parseJoinGameInput(body: unknown): JoinGameInput {
   const code = readString(body, "code", { max: 20 }).toUpperCase();
-  if (!GAME_CODE_REGEX.test(code)) {
+  if (!isGameCode(code)) {
     throw new BadRequestError("Code de partie invalide");
   }
   return { code };

@@ -12,7 +12,8 @@ const server = defineServer({
    * Define your room handlers:
    */
   rooms: {
-    game_room: defineRoom(GameRoom),
+    // Une room par partie : le client rejoint avec joinOrCreate("game_room", { code })
+    game_room: defineRoom(GameRoom).filterBy(["code"]),
   },
 
   /**

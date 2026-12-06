@@ -11,10 +11,16 @@ interface BotPlayer {
   chips: number;
 }
 
+/** Code d'une partie existante (créée via l'API), ex. GAME_CODE=K7MPQ2 npm run bots */
+const GAME_CODE = process.env.GAME_CODE;
+
 /** Bot de test : se déclare prêt, puis checke, suit ou relance de temps en temps. */
 export async function main(options: Options) {
+  if (!GAME_CODE) throw new Error("Variable GAME_CODE manquante");
+
   const client = new Client(options.endpoint);
   const room: Room = await client.joinOrCreate(options.roomName, {
+    code: GAME_CODE,
     name: `Bot ${options.clientId + 1}`,
   });
 

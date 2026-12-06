@@ -12,3 +12,11 @@ export function generateGameCode(): string {
   }
   return code;
 }
+
+const GAME_CODE_REGEX = new RegExp(
+  `^[${GAME_CODE_ALPHABET}]{${GAME_CODE_LENGTH}}$`,
+);
+
+/** Code au format attendu (déjà normalisé : majuscules, sans espaces). */
+export const isGameCode = (code: unknown): code is string =>
+  typeof code === "string" && GAME_CODE_REGEX.test(code);
