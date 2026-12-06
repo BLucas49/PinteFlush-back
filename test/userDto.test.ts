@@ -3,6 +3,7 @@ import { BadRequestError } from "../src/backend/core/types/errors.js";
 import {
   BIO_MAX_LENGTH,
   parseAvatarInput,
+  parseDeleteAccountInput,
   parseUpdateProfileInput,
 } from "../src/backend/packages/user/dto.js";
 
@@ -65,5 +66,22 @@ describe("parseAvatarInput", () => {
       () => parseAvatarInput(Buffer.from("<svg></svg>")),
       BadRequestError,
     );
+  });
+});
+
+describe("parseDeleteAccountInput", () => {
+  it("garde le mot de passe tel quel (espaces compris)", () => {
+    assert.deepStrictEqual(
+      parseDeleteAccountInput({ password: " mot de passe " }),
+      {
+        password: " mot de passe ",
+      },
+    );
+  });
+
+  it("refuse un mot de passe absent ou vide", () => {
+    for (const body of [undefined, {}, { password: "" }, { password: 42 }]) {
+      assert.throws(() => parseDeleteAccountInput(body), BadRequestError);
+    }
   });
 });

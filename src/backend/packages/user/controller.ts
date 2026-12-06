@@ -3,8 +3,13 @@ import { AController } from "../../core/base/Controller.js";
 import { AuthenticatedRequest } from "../../core/base/AuthenticatedRequest.js";
 import { getResponse } from "../../core/base/Response.js";
 import { getAuthUserId } from "../../core/middleware/auth.js";
+import { clearAuthCookies } from "../../core/utils/cookies.js";
 import { assertUuid } from "../../core/utils/validation.js";
-import { parseAvatarInput, parseUpdateProfileInput } from "./dto.js";
+import {
+  parseAvatarInput,
+  parseDeleteAccountInput,
+  parseUpdateProfileInput,
+} from "./dto.js";
 import { UsersService } from "./service.js";
 
 export class UserController extends AController {
@@ -38,6 +43,23 @@ export class UserController extends AController {
       );
 
       res.json(getResponse(profile, "Profil mis à jour"));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /** Supprime le compte et ferme la session (cookies effacés). */
+  public deleteMe = async (
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      const input = parseDeleteAccountInput(req.body);
+      await this.service.deleteAccount(getAuthUserId(req), input);
+
+      clearAuthCookies(res);
+      res.sendStatus(204);
     } catch (err) {
       next(err);
     }

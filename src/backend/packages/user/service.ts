@@ -1,11 +1,17 @@
 import { AService } from "../../core/base/Service.js";
-import { ConflictError, NotFoundError } from "../../core/types/errors.js";
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+} from "../../core/types/errors.js";
 import { toAvatarUrl } from "../../core/utils/avatar.js";
+import { verifyPassword } from "../../core/utils/pwd.js";
 import { isUniqueViolation } from "../../core/utils/pgErrors.js";
 import { UserAvatar } from "../../db/UserAvatars/UserAvatars.model.js";
 import { User } from "../../db/Users/Users.model.js";
 import {
   AvatarInput,
+  DeleteAccountInput,
   PublicUser,
   UpdateProfileInput,
   UserDetails,
@@ -95,6 +101,24 @@ export class UsersService extends AService {
     const avatar = await this.rManager.UserAvatars().findByUserId(userId);
     if (avatar === null) throw new NotFoundError("Avatar");
     return avatar;
+  };
+
+  /**
+   * Suppression définitive du compte, confirmée par le mot de passe.
+   * 403 (et non 401) si le mot de passe est faux : l'app ne doit pas y voir une session expirée.
+   */
+  public deleteAccount = async (
+    userId: string,
+    { password }: DeleteAccountInput,
+  ): Promise<void> => {
+    const user = await this.rManager.Users().findById(userId);
+    if (user === null) throw new NotFoundError("Utilisateur");
+    if (!(await verifyPassword(password, user.password))) {
+      throw new ForbiddenError("Mot de passe incorrect");
+    }
+
+    const deleted = await this.rManager.Users().deleteAccount(userId);
+    if (!deleted) throw new NotFoundError("Utilisateur");
   };
 
   private findAvatarUrl = async (userId: string): Promise<string | null> => {

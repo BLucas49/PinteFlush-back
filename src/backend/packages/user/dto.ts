@@ -39,6 +39,17 @@ export interface UpdateProfileInput {
   bio?: string | null;
 }
 
+/** Confirmation de la suppression du compte. */
+export interface DeleteAccountInput {
+  password: string;
+}
+
+export function parseDeleteAccountInput(body: unknown): DeleteAccountInput {
+  return {
+    password: readString(body, "password", { max: 256, trim: false }),
+  };
+}
+
 export interface AvatarInput {
   mimeType: AvatarMimeType;
   data: Buffer;
