@@ -51,6 +51,9 @@ docker compose up -d
 
 # Application des migrations
 npm run db:migrate
+
+# Données de test si vous souhaitez alimenter la base
+npm run db:seed
 ```
 
 > Si un pgsql est déjà lancé sur la machine cela peut bloquer les migrations
