@@ -1,5 +1,5 @@
 import { ARepository } from "../../core/base/Repository.js";
-import { NewUser, User, UserChanges } from "./Users.model.js";
+import { LeaderboardRow, NewUser, User, UserChanges } from "./Users.model.js";
 
 const UPDATABLE_COLUMNS = [
   "first_name",
@@ -27,6 +27,38 @@ export class UsersRepository extends ARepository {
     );
 
     return result.rows[0] ?? null;
+  }
+
+  /**
+   * Page du classement par élo (positions offset+1 à offset+limit), plus la ligne
+   * de l'utilisateur `userId` où qu'il soit classé (elle peut être dans la page).
+   * L'ordre (élo, puis id) est total : les pages s'enchaînent sans doublon ni trou.
+   */
+  public async findLeaderboardPage(
+    userId: string,
+    offset: number,
+    limit: number,
+  ): Promise<LeaderboardRow[]> {
+    const result = await this.query<LeaderboardRow>(
+      `WITH ranked AS (
+         SELECT u.id, u.first_name, u.last_name, u.elo,
+                a.updated_at AS avatar_updated_at,
+                COUNT(ug.game_id) FILTER (WHERE ug.elo_delta IS NOT NULL)::int AS games_played,
+                RANK() OVER (ORDER BY u.elo DESC)::int AS rank,
+                ROW_NUMBER() OVER (ORDER BY u.elo DESC, u.id)::int AS pos,
+                COUNT(*) OVER ()::int AS total
+         FROM users u
+         LEFT JOIN users_games ug ON ug.user_id = u.id
+         LEFT JOIN user_avatars a ON a.user_id = u.id
+         GROUP BY u.id, a.updated_at
+       )
+       SELECT * FROM ranked
+       WHERE (pos > $2 AND pos <= $2 + $3) OR id = $1
+       ORDER BY pos;`,
+      [userId, offset, limit],
+    );
+
+    return result.rows;
   }
 
   /** Crée l'utilisateur et renvoie son id. */

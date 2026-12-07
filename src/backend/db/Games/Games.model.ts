@@ -28,6 +28,20 @@ export interface GameMember {
   avatar_updated_at: Date | null;
 }
 
+export interface PlayingFieldRow {
+  id: string;
+  name: string;
+  lng: number;
+  lat: number;
+  games_count: number;
+}
+
+export interface PlayingFieldsFilter {
+  limit: number;
+  radiusKm: number;
+  center: { latitude: number; longitude: number } | null;
+}
+
 /** Résultat d'une tentative pour quitter une partie. */
 export type LeaveGameResult =
   | {

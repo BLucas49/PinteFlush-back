@@ -6,8 +6,13 @@ import {
   LeaveGameResult,
   NewGame,
   PlayerResult,
+  PlayingFieldRow,
+  PlayingFieldsFilter,
   StartGameResult,
 } from "./Games.model.js";
+
+/** Rayon moyen de la Terre, pour la distance de haversine. */
+const EARTH_RADIUS_KM = 6371;
 
 export class GamesRepository extends ARepository {
   protected tableName: string = "games";
@@ -28,6 +33,46 @@ export class GamesRepository extends ARepository {
     );
 
     return result.rows[0] ?? null;
+  }
+
+  /**
+   * Les `limit` dernières parties terminées (dans le rayon si un centre est donné),
+   * regroupées par lieu. Distance à vol d'oiseau (haversine) ; location : x = lng, y = lat.
+   */
+  public async findPlayingFields({
+    limit,
+    radiusKm,
+    center,
+  }: PlayingFieldsFilter): Promise<PlayingFieldRow[]> {
+    const result = await this.query<PlayingFieldRow>(
+      `WITH recent AS (
+         SELECT id, name, ended_at, location[0] AS lng, location[1] AS lat
+         FROM games
+         WHERE ended_at IS NOT NULL
+           AND ($3::float8 IS NULL OR
+                2 * $5::float8 * asin(sqrt(
+                  power(sin(radians(location[1] - $3::float8) / 2), 2) +
+                  cos(radians($3::float8)) * cos(radians(location[1])) *
+                  power(sin(radians(location[0] - $4::float8) / 2), 2)
+                )) <= $2::float8)
+         ORDER BY ended_at DESC
+         LIMIT $1
+       )
+       SELECT MIN(id::text) AS id,
+              (array_agg(name ORDER BY ended_at DESC))[1] AS name,
+              lng, lat, COUNT(*)::int AS games_count
+       FROM recent
+       GROUP BY lng, lat;`,
+      [
+        limit,
+        radiusKm,
+        center?.latitude ?? null,
+        center?.longitude ?? null,
+        EARTH_RADIUS_KM,
+      ],
+    );
+
+    return result.rows;
   }
 
   /** Joueurs inscrits, le créateur en premier puis par ordre d'arrivée. */
