@@ -1,9 +1,6 @@
 import { AService } from "../../core/base/Service.js";
 import { NotFoundError } from "../../core/types/errors.js";
-import {
-  GameSummaryRow,
-  GameWinnerRow,
-} from "../../db/Games/Games.model.js";
+import { GameSummaryRow, GameWinnerRow } from "../../db/Games/Games.model.js";
 import {
   GameSummaryResponse,
   getHistoryCursors,
