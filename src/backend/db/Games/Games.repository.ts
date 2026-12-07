@@ -1,7 +1,10 @@
 import { ARepository } from "../../core/base/Repository.js";
 import {
+  EndedGameRow,
   Game,
   GameMember,
+  GameSummaryRow,
+  GameWinnerRow,
   JoinGameResult,
   LeaveGameResult,
   NewGame,
@@ -30,6 +33,92 @@ export class GamesRepository extends ARepository {
     return result.rows[0] ?? null;
   }
 
+  /**
+   * Parties terminées, de la plus récente à la plus ancienne.
+   * `limit` à null : toutes les parties.
+   */
+  public async findEndedGames(limit: number | null): Promise<EndedGameRow[]> {
+    const result = await this.query<EndedGameRow>(
+      `SELECT id, name, location
+       FROM games
+       WHERE ended_at IS NOT NULL
+       ORDER BY ended_at DESC
+       LIMIT $1;`,
+      [limit],
+    );
+
+    return result.rows;
+  }
+
+  /** Mes parties terminées, de la plus récente à la plus ancienne, à partir de la position `offset`. */
+  public async findHistoryPage(
+    userId: string,
+    offset: number,
+    limit: number,
+  ): Promise<GameSummaryRow[]> {
+    const result = await this.query<GameSummaryRow>(
+      `SELECT g.id, g.name, g.ended_at,
+              (SELECT COUNT(*) FROM users_games p WHERE p.game_id = g.id)::int AS players_count,
+              me.finished_place AS my_place,
+              me.elo_delta AS my_elo_delta
+       FROM games g
+       JOIN users_games me ON me.game_id = g.id
+       WHERE me.user_id = $1 AND g.ended_at IS NOT NULL
+       ORDER BY g.ended_at DESC, g.id DESC
+       LIMIT $3 OFFSET $2;`,
+      [userId, offset, limit],
+    );
+
+    return result.rows;
+  }
+
+  /** Nombre de parties terminées auxquelles le joueur a participé. */
+  public async countHistory(userId: string): Promise<number> {
+    const result = await this.query<{ total: number }>(
+      `SELECT COUNT(*)::int AS total
+       FROM games g
+       JOIN users_games me ON me.game_id = g.id
+       WHERE me.user_id = $1 AND g.ended_at IS NOT NULL;`,
+      [userId],
+    );
+
+    return result.rows[0].total;
+  }
+
+  /** Une partie terminée, vue par `userId` (même s'il n'y a pas participé), ou null. */
+  public async findSummary(
+    gameId: string,
+    userId: string,
+  ): Promise<GameSummaryRow | null> {
+    const result = await this.query<GameSummaryRow>(
+      `SELECT g.id, g.name, g.ended_at,
+              (SELECT COUNT(*) FROM users_games p WHERE p.game_id = g.id)::int AS players_count,
+              me.finished_place AS my_place,
+              me.elo_delta AS my_elo_delta
+       FROM games g
+       LEFT JOIN users_games me ON me.game_id = g.id AND me.user_id = $2
+       WHERE g.id = $1 AND g.ended_at IS NOT NULL;`,
+      [gameId, userId],
+    );
+
+    return result.rows[0] ?? null;
+  }
+
+  /** Vainqueur de la partie (1re place ; ex aequo : le meilleur gain d'élo), ou null. */
+  public async findWinner(gameId: string): Promise<GameWinnerRow | null> {
+    const result = await this.query<GameWinnerRow>(
+      `SELECT u.id, u.first_name, u.last_name
+       FROM users_games ug
+       JOIN users u ON u.id = ug.user_id
+       WHERE ug.game_id = $1 AND ug.finished_place = 1
+       ORDER BY ug.elo_delta DESC, u.id
+       LIMIT 1;`,
+      [gameId],
+    );
+
+    return result.rows[0] ?? null;
+  }
+
   /** Joueurs inscrits, le créateur en premier puis par ordre d'arrivée. */
   public async findMembers(gameId: string): Promise<GameMember[]> {
     const result = await this.query<GameMember>(
@@ -47,7 +136,7 @@ export class GamesRepository extends ARepository {
   }
 
   /**
-   * Crée la partie et y inscrit son créateur, en une seule requête :
+   * Crée la partie et y inscrit son créateur, dans une transaction :
    * soit les deux lignes sont écrites, soit aucune.
    * Lève une erreur 23505 (unique_violation) si le code est déjà pris par une autre partie.
    */
@@ -55,27 +144,21 @@ export class GamesRepository extends ARepository {
     game: NewGame,
     creatorId: string,
   ): Promise<Game> {
-    const result = await this.query<Game>(
-      `WITH new_game AS (
-         INSERT INTO games (name, code, players, location)
+    return this.transaction(async (client) => {
+      const result = await client.query<Game>(
+        `INSERT INTO games (name, code, players, location)
          VALUES ($1, $2, $3, point($4, $5))
-         RETURNING *
-       ), creator AS (
-         INSERT INTO users_games (is_creator, user_id, game_id)
-         SELECT true, $6, id FROM new_game
-       )
-       SELECT * FROM new_game;`,
-      [
-        game.name,
-        game.code,
-        game.players,
-        game.location.x,
-        game.location.y,
-        creatorId,
-      ],
-    );
+         RETURNING *;`,
+        [game.name, game.code, game.players, game.location.x, game.location.y],
+      );
+      const created = result.rows[0];
 
-    return result.rows[0];
+      await client.query(
+        `INSERT INTO users_games (is_creator, user_id, game_id) VALUES (true, $1, $2);`,
+        [creatorId, created.id],
+      );
+      return created;
+    });
   }
 
   /**

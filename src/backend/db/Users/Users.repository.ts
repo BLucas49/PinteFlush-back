@@ -1,5 +1,5 @@
 import { ARepository } from "../../core/base/Repository.js";
-import { NewUser, User, UserChanges } from "./Users.model.js";
+import { LeaderboardRow, NewUser, User, UserChanges } from "./Users.model.js";
 
 const UPDATABLE_COLUMNS = [
   "first_name",
@@ -7,6 +7,20 @@ const UPDATABLE_COLUMNS = [
   "email",
   "bio",
 ] as const satisfies readonly (keyof UserChanges)[];
+
+/**
+ * Ligne du classement d'un joueur (alias `u` = users) :
+ * - games_played : parties terminées (élo calculé)
+ * - rank : 1 + nombre de joueurs avec un meilleur élo (ex aequo : même rang)
+ */
+const LEADERBOARD_SELECT = `
+  SELECT u.id, u.first_name, u.last_name, u.elo,
+         a.updated_at AS avatar_updated_at,
+         (SELECT COUNT(*) FROM users_games ug
+          WHERE ug.user_id = u.id AND ug.elo_delta IS NOT NULL)::int AS games_played,
+         (SELECT COUNT(*) FROM users o WHERE o.elo > u.elo)::int + 1 AS rank
+  FROM users u
+  LEFT JOIN user_avatars a ON a.user_id = u.id`;
 
 export class UsersRepository extends ARepository {
   protected tableName: string = "users";
@@ -27,6 +41,45 @@ export class UsersRepository extends ARepository {
     );
 
     return result.rows[0] ?? null;
+  }
+
+  /**
+   * Page du classement par élo (positions offset+1 à offset+limit).
+   * L'ordre (élo, puis id) est total : les pages s'enchaînent sans doublon ni trou.
+   */
+  public async findLeaderboardPage(
+    offset: number,
+    limit: number,
+  ): Promise<LeaderboardRow[]> {
+    const result = await this.query<LeaderboardRow>(
+      `${LEADERBOARD_SELECT}
+       ORDER BY u.elo DESC, u.id
+       LIMIT $2 OFFSET $1;`,
+      [offset, limit],
+    );
+
+    return result.rows;
+  }
+
+  /** Ligne du classement d'un joueur, ou null s'il n'existe pas. */
+  public async findLeaderboardEntry(
+    userId: string,
+  ): Promise<LeaderboardRow | null> {
+    const result = await this.query<LeaderboardRow>(
+      `${LEADERBOARD_SELECT}
+       WHERE u.id = $1;`,
+      [userId],
+    );
+
+    return result.rows[0] ?? null;
+  }
+
+  public async count(): Promise<number> {
+    const result = await this.query<{ total: number }>(
+      `SELECT COUNT(*)::int AS total FROM users;`,
+    );
+
+    return result.rows[0].total;
   }
 
   /** Crée l'utilisateur et renvoie son id. */
@@ -65,27 +118,39 @@ export class UsersRepository extends ARepository {
    */
   public async deleteAccount(userId: string): Promise<boolean> {
     return this.transaction(async (client) => {
-      const games = await client.query<{ game_id: string }>(
-        `SELECT game_id FROM users_games WHERE user_id = $1;`,
+      const myGames = await client.query<{
+        game_id: string;
+        is_creator: boolean;
+        started_at: Date | null;
+        ended_at: Date | null;
+      }>(
+        `SELECT ug.game_id, ug.is_creator, g.started_at, g.ended_at
+         FROM users_games ug
+         JOIN games g ON g.id = ug.game_id
+         WHERE ug.user_id = $1;`,
         [userId],
       );
-      const gameIds = games.rows.map((g) => g.game_id);
 
-      await client.query(
-        `UPDATE users_games ug SET is_creator = true
-         FROM (
-           SELECT DISTINCT ON (other.game_id) other.game_id, other.user_id
-           FROM users_games me
-           JOIN games g ON g.id = me.game_id
-             AND g.started_at IS NULL AND g.ended_at IS NULL
-           JOIN users_games other
-             ON other.game_id = me.game_id AND other.user_id <> me.user_id
-           WHERE me.user_id = $1 AND me.is_creator
-           ORDER BY other.game_id, other.joined_at, other.user_id
-         ) successor
-         WHERE ug.game_id = successor.game_id AND ug.user_id = successor.user_id;`,
-        [userId],
-      );
+      // Lobbies dont il est l'hôte : le joueur arrivé le plus tôt devient créateur
+      for (const game of myGames.rows) {
+        const isLobby = game.started_at === null && game.ended_at === null;
+        if (!game.is_creator || !isLobby) continue;
+
+        const successor = await client.query<{ user_id: string }>(
+          `SELECT user_id FROM users_games
+           WHERE game_id = $1 AND user_id <> $2
+           ORDER BY joined_at, user_id
+           LIMIT 1;`,
+          [game.game_id, userId],
+        );
+        if (successor.rows.length === 0) continue;
+
+        await client.query(
+          `UPDATE users_games SET is_creator = true
+           WHERE game_id = $1 AND user_id = $2;`,
+          [game.game_id, successor.rows[0].user_id],
+        );
+      }
 
       const deleted = await client.query(
         `DELETE FROM users WHERE id = $1 RETURNING id;`,
@@ -93,11 +158,18 @@ export class UsersRepository extends ARepository {
       );
       if (deleted.rowCount === 0) return false;
 
-      await client.query(
-        `DELETE FROM games g WHERE g.id = ANY($1::uuid[])
-           AND NOT EXISTS (SELECT 1 FROM users_games ug WHERE ug.game_id = g.id);`,
-        [gameIds],
-      );
+      // Parties où il ne reste plus personne
+      for (const game of myGames.rows) {
+        const players = await client.query(
+          `SELECT user_id FROM users_games WHERE game_id = $1;`,
+          [game.game_id],
+        );
+        if (players.rows.length === 0) {
+          await client.query(`DELETE FROM games WHERE id = $1;`, [
+            game.game_id,
+          ]);
+        }
+      }
       return true;
     });
   }

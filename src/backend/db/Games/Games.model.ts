@@ -28,6 +28,31 @@ export interface GameMember {
   avatar_updated_at: Date | null;
 }
 
+/** Partie terminée, pour la carte des terrains de jeu. */
+export type EndedGameRow = Pick<Game, "id" | "name" | "location">;
+
+/** Partie terminée vue par un joueur (my_* à null s'il n'y a pas participé). */
+export interface GameSummaryRow {
+  id: string;
+  name: string;
+  ended_at: Date;
+  players_count: number;
+  my_place: number | null;
+  my_elo_delta: number | null;
+}
+
+export interface GameWinnerRow {
+  id: string;
+  first_name: string;
+  last_name: string;
+}
+
+export interface PlayingFieldsFilter {
+  limit: number;
+  radiusKm: number;
+  center: { latitude: number; longitude: number } | null;
+}
+
 /** Résultat d'une tentative pour quitter une partie. */
 export type LeaveGameResult =
   | {
