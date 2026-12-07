@@ -17,8 +17,6 @@ export interface LeaderboardRow {
   avatar_updated_at: Date | null;
   games_played: number;
   rank: number;
-  pos: number;
-  total: number;
 }
 
 /** Champs modifiables par l'utilisateur sur son profil. */

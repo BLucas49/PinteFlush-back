@@ -75,10 +75,20 @@ const PLACES = [
   { name: "Le Ponton", lng: -1.559, lat: 47.213, games: 1 }, // ~0,7 km
   { name: "Trentemoult", lng: -1.576, lat: 47.194, games: 1 }, // ~3,2 km
   { name: "Rezé Centre", lng: -1.55, lat: 47.18, games: 1 }, // ~4,3 km
+  // Treillières (44119), centre du bourg (47.3317, -1.6197) : dans le rayon de 1 km de la carte
+  { name: "Le Bar du Bourg", lng: -1.619, lat: 47.332, games: 3 }, // ~0,1 km
+  { name: "Chez Thomas", lng: -1.623, lat: 47.3355, games: 2 }, // ~0,5 km
+  { name: "La Grande Haie", lng: -1.615, lat: 47.327, games: 1 }, // ~0,6 km
 ];
 
-/** Codes au format de gameCode.ts (alphabet sans 0/O/1/I/L). */
-const gameCode = (index: number) => `SEED${"ABCDEFGHJK"[index]}2`;
+/**
+ * Codes au format de gameCode.ts (alphabet sans 0/O/1/I/L) : SEEDA2 … SEEDK2, puis SEEDA3…
+ * Les 10 premiers restent identiques pour que le seed reste rejouable sur une base existante.
+ */
+const CODE_LETTERS = "ABCDEFGHJK";
+const CODE_DIGITS = "23456789";
+const gameCode = (index: number) =>
+  `SEED${CODE_LETTERS[index % CODE_LETTERS.length]}${CODE_DIGITS[Math.floor(index / CODE_LETTERS.length)]}`;
 
 const ELO_DELTAS_BY_PLACE = [16, 0, -16];
 
@@ -111,7 +121,7 @@ async function seed() {
       userIds.push(result.rows[0].id);
     }
 
-    // Parties terminées, la plus récente en premier ; 3 joueurs tournants par partie
+    // Parties terminées, la plus récente en premier ; 3 joueurs par partie
     let gameIndex = 0;
     for (const place of PLACES) {
       for (let g = 0; g < place.games; g++, gameIndex++) {
@@ -126,12 +136,23 @@ async function seed() {
           [place.name, gameCode(gameIndex), place.lng, place.lat, gameIndex],
         );
 
+        // Rejouable : on remplace les joueurs d'une partie déjà seedée
+        await client.query(`DELETE FROM users_games WHERE game_id = $1;`, [
+          game.rows[0].id,
+        ]);
+
+        // joueur01 est de toutes les parties (historique paginé), à une place qui tourne
+        const others = userIds.slice(1);
+        const players = [
+          others[(gameIndex * 2) % others.length],
+          others[(gameIndex * 2 + 1) % others.length],
+        ];
+        players.splice(gameIndex % 3, 0, userIds[0]);
         for (let p = 0; p < 3; p++) {
-          const userId = userIds[(gameIndex * 3 + p) % userIds.length];
+          const userId = players[p];
           await client.query(
             `INSERT INTO users_games (is_creator, finished_place, elo_delta, user_id, game_id)
-             VALUES ($1, $2, $3, $4, $5)
-             ON CONFLICT (user_id, game_id) DO NOTHING;`,
+             VALUES ($1, $2, $3, $4, $5);`,
             [p === 0, p + 1, ELO_DELTAS_BY_PLACE[p], userId, game.rows[0].id],
           );
         }

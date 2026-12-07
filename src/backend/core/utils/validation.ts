@@ -46,3 +46,22 @@ export function assertUuid(value: unknown, field = "id"): string {
   }
   return value;
 }
+
+const INTEGER_REGEX = /^\d+$/;
+
+/** Décalage de pagination (`?to=N`) : entier positif ou nul, 0 par défaut. */
+export function parseOffset(raw: unknown, field = "to"): number {
+  if (raw === undefined) return 0;
+  if (typeof raw !== "string") {
+    throw new BadRequestError(`Le paramètre "${field}" est invalide`);
+  }
+
+  const value = raw.trim();
+  const offset = Number(value);
+  if (!INTEGER_REGEX.test(value) || !Number.isSafeInteger(offset)) {
+    throw new BadRequestError(
+      `Le paramètre "${field}" doit être un entier positif ou nul`,
+    );
+  }
+  return offset;
+}

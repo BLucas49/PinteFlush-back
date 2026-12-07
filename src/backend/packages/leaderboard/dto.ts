@@ -1,5 +1,6 @@
 import { IResponse } from "../../core/base/Response.js";
 import { BadRequestError } from "../../core/types/errors.js";
+import { parseOffset } from "../../core/utils/validation.js";
 import { PlayingFieldsFilter } from "../../db/Games/Games.model.js";
 import { Coordinates } from "../game/dto.js";
 
@@ -31,11 +32,11 @@ export interface LeaderboardPageResponse extends IResponse {
 export interface PlayingFieldResponse extends IResponse {
   id: string;
   name: string;
+  lastGameId: string;
   location: Coordinates;
   gamesCount: number;
 }
 
-const INTEGER_REGEX = /^\d+$/;
 const NUMBER_REGEX = /^-?\d+(\.\d+)?$/;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -50,17 +51,9 @@ const readQueryString = (value: unknown, field: string): string | undefined => {
   return value.trim();
 };
 
+/** `?to=N` : position de départ de la page (0 par défaut). */
 export function parseLeaderboardTo(raw: unknown): number {
-  const value = readQueryString(raw, "to");
-  if (value === undefined) return 0;
-
-  const to = Number(value);
-  if (!INTEGER_REGEX.test(value) || !Number.isSafeInteger(to)) {
-    throw new BadRequestError(
-      `Le paramètre "to" doit être un entier positif ou nul`,
-    );
-  }
-  return to;
+  return parseOffset(raw, "to");
 }
 
 const readNumber = (

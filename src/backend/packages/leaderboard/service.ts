@@ -1,10 +1,12 @@
 import { AService } from "../../core/base/Service.js";
 import { toAvatarUrl } from "../../core/utils/avatar.js";
+import { distanceKm } from "../../core/utils/distance.js";
 import {
-  PlayingFieldRow,
+  EndedGameRow,
   PlayingFieldsFilter,
 } from "../../db/Games/Games.model.js";
 import { LeaderboardRow } from "../../db/Users/Users.model.js";
+import { Coordinates } from "../game/dto.js";
 import {
   LEADERBOARD_PAGE_SIZE,
   LeaderboardEntry,
@@ -25,41 +27,77 @@ const toLeaderboardEntry = (row: LeaderboardRow): LeaderboardEntry => ({
       : toAvatarUrl(row.id, row.avatar_updated_at),
 });
 
-const toPlayingField = (row: PlayingFieldRow): PlayingFieldResponse => ({
-  id: row.id,
-  name: row.name,
-  location: { latitude: row.lat, longitude: row.lng },
-  gamesCount: row.games_count,
+/** location des parties : x = longitude, y = latitude. */
+const toCoordinates = (game: EndedGameRow): Coordinates => ({
+  latitude: game.location.y,
+  longitude: game.location.x,
 });
+
+/**
+ * Regroupe les parties par lieu. Les parties arrivent de la plus récente à la plus
+ * ancienne : la première d'un lieu donne son nom au terrain.
+ */
+export function groupByLocation(games: EndedGameRow[]): PlayingFieldResponse[] {
+  const fields = new Map<string, PlayingFieldResponse>();
+
+  for (const game of games) {
+    const key = `${game.location.x},${game.location.y}`;
+    const field = fields.get(key);
+    if (field === undefined) {
+      fields.set(key, {
+        id: game.id,
+        name: game.name,
+        lastGameId: game.id,
+        location: toCoordinates(game),
+        gamesCount: 1,
+      });
+    } else {
+      field.gamesCount++;
+      // L'id du terrain : le plus petit id de ses parties
+      if (game.id < field.id) field.id = game.id;
+    }
+  }
+
+  return [...fields.values()];
+}
 
 export class LeaderboardService extends AService {
   public getPage = async (
     userId: string,
     to: number,
   ): Promise<LeaderboardPageResponse> => {
-    const rows = await this.rManager
-      .Users()
-      .findLeaderboardPage(userId, to, LEADERBOARD_PAGE_SIZE);
-
-    const pageRows = rows.filter(
-      (row) => row.pos > to && row.pos <= to + LEADERBOARD_PAGE_SIZE,
-    );
-    const meRow = rows.find((row) => row.id === userId);
-    const total = rows[0]?.total ?? 0;
+    const users = this.rManager.Users();
+    const rows = await users.findLeaderboardPage(to, LEADERBOARD_PAGE_SIZE);
+    const meRow = await users.findLeaderboardEntry(userId);
+    const total = await users.count();
     const next = to + LEADERBOARD_PAGE_SIZE;
 
     return {
-      players: pageRows.map(toLeaderboardEntry),
+      players: rows.map(toLeaderboardEntry),
       me: meRow ? toLeaderboardEntry(meRow) : null,
       total,
       nextTo: next < total ? next : null,
     };
   };
 
-  public getPlayingFields = async (
-    filter: PlayingFieldsFilter,
-  ): Promise<PlayingFieldResponse[]> => {
-    const rows = await this.rManager.Games().findPlayingFields(filter);
-    return rows.map(toPlayingField);
+  /**
+   * Les `limit` dernières parties terminées (dans le rayon si un centre est donné),
+   * regroupées par lieu.
+   */
+  public getPlayingFields = async ({
+    limit,
+    radiusKm,
+    center,
+  }: PlayingFieldsFilter): Promise<PlayingFieldResponse[]> => {
+    const games = this.rManager.Games();
+
+    if (center === null) {
+      return groupByLocation(await games.findEndedGames(limit));
+    }
+
+    const nearby = (await games.findEndedGames(null)).filter(
+      (game) => distanceKm(center, toCoordinates(game)) <= radiusKm,
+    );
+    return groupByLocation(nearby.slice(0, limit));
   };
 }
