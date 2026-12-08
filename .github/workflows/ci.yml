@@ -11,6 +11,32 @@ jobs:
   quality:
     name: Vérification de qualitées
     runs-on: ubuntu-latest
+
+    # Base des tests d'intégration (uuidv7() exige PostgreSQL 18)
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: pinteflush
+          POSTGRES_PASSWORD: pinteflush
+          POSTGRES_DB: pinteflush
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pinteflush"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DB_USER: pinteflush
+      DB_PASSWORD: pinteflush
+      DB_HOST: localhost
+      DB_PORT: 5432
+      # Les tests d'intégration créent et utilisent pinteflush_test
+      DB_NAME: pinteflush
+      JWT_SECRET: jwt-secret-de-la-ci-uniquement-pour-les-tests
+
     steps:
       - uses: actions/checkout@v6
 
@@ -31,5 +57,26 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Tests
-        run: npm test
+      # Tests unitaires puis d'intégration (API + base + rooms), avec couverture
+      - name: Tests et couverture
+        run: npm run test:coverage
+
+      - name: Résumé de la couverture
+        if: always()
+        run: |
+          if [ -f coverage/lcov.info ]; then
+            {
+              echo "## Couverture des tests"
+              echo '```'
+              npx c8 report --reporter=text-summary
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Rapport de couverture
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage/
+          if-no-files-found: ignore

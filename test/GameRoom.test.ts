@@ -17,6 +17,7 @@ import { Card, createDeck } from "../src/rooms/poker/cards.js";
 
 // Serveur minimal : uniquement la room, sans l'API ni la base de données
 const testServer = defineServer({
+  greet: false,
   rooms: { game_room: defineRoom(GameRoom).filterBy(["code"]) },
 });
 
@@ -95,9 +96,10 @@ describe("GameRoom", () => {
     colyseus = await boot(testServer);
   });
   after(async () => {
+    // D'abord fermer les rooms : leur clôture doit encore passer par la base simulée
+    await colyseus.shutdown();
     GameRoom.backend = originalBackend;
     GameRoom.startWaitMs = GAME_CONFIG.startWaitMs;
-    await colyseus.shutdown();
   });
   beforeEach(async () => {
     // D'abord fermer les rooms du test précédent : leur clôture peut enregistrer des résultats

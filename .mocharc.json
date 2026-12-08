@@ -1,0 +1,8 @@
+{
+  "require": [
+    "tsx",
+    "test/support/setup.ts"
+  ],
+  "timeout": 15000,
+  "exit": true
+}
