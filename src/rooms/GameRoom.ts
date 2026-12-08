@@ -125,8 +125,9 @@ export class GameRoom extends Room<{ state: GameState }> {
     },
   };
 
-  /** TEMPORAIRE : logs de suivi pour le débogage de la liaison avec l'app. */
+  /** Logs de suivi d'une partie. Coupés dans les tests (GAME_ROOM_LOGS=off). */
   private log(message: string) {
+    if (process.env.GAME_ROOM_LOGS === "off") return;
     console.log(`[game_room ${this.roomId}] ${message}`);
   }
 

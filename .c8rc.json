@@ -1,0 +1,14 @@
+{
+  "all": true,
+  "src": ["src"],
+  "include": ["src/**/*.ts"],
+  "exclude": [
+    "src/index.ts",
+    "src/app.config.ts",
+    "src/backend/core/base/AuthenticatedRequest.ts",
+    "src/backend/core/types/location.ts",
+    "src/backend/db/**/*.model.ts"
+  ],
+  "reporter": ["text-summary", "text", "html", "lcov"],
+  "reports-dir": "coverage"
+}
