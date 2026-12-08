@@ -2,13 +2,16 @@ import { AService } from "../../core/base/Service.js";
 import {
   ConflictError,
   ForbiddenError,
+  GoneError,
   InternalServerError,
   NotFoundError,
 } from "../../core/types/errors.js";
 import { toAvatarUrl } from "../../core/utils/avatar.js";
 import { generateGameCode } from "../../core/utils/gameCode.js";
+import { generateInviteToken, INVITE_TTL_MS } from "../../core/utils/invite.js";
 import { isUniqueViolation } from "../../core/utils/pgErrors.js";
 import {
+  hashToken,
   signTableTicket,
   TABLE_TICKET_TTL_MS,
 } from "../../core/utils/tokens.js";
@@ -17,6 +20,7 @@ import {
   CreateGameInput,
   GameLobbyResponse,
   GameResponse,
+  InvitationResponse,
   JoinGameInput,
   LobbyPlayer,
   TableTicketResponse,
@@ -27,6 +31,7 @@ const CODE_GENERATION_ATTEMPTS = 5;
 
 const ALREADY_STARTED = "La partie a déjà commencé";
 const ENDED = "Cette partie est terminée";
+const FULL = "Cette partie est complète";
 
 const toGameResponse = (game: Game): GameResponse => ({
   id: game.id,
@@ -78,17 +83,19 @@ export class GamesService extends AService {
     throw new InternalServerError("Impossible de générer un code de partie");
   };
 
-  /** Rejoindre une partie déjà rejointe n'est pas une erreur : on renvoie la partie. */
-  public joinGame = async (
+  /** Invitation à usage unique, créée par un joueur inscrit. */
+  public createInvitation = async (
     userId: string,
-    { code }: JoinGameInput,
-  ): Promise<GameResponse> => {
-    const result = await this.rManager.Games().joinByCode(code, userId);
+    code: string,
+  ): Promise<InvitationResponse> => {
+    const token = generateInviteToken();
+    const result = await this.rManager
+      .Games()
+      .createInvitation(code, userId, hashToken(token), INVITE_TTL_MS);
 
     switch (result.status) {
-      case "joined":
-      case "already_joined":
-        return toGameResponse(result.game);
+      case "created":
+        return { token, expiresIn: INVITE_TTL_MS / 1000 };
       case "not_found":
         throw new NotFoundError("Partie");
       case "started":
@@ -96,7 +103,47 @@ export class GamesService extends AService {
       case "ended":
         throw new ConflictError(ENDED);
       case "full":
-        throw new ConflictError("Cette partie est complète");
+        throw new ConflictError(FULL);
+    }
+  };
+
+  /** Rejoindre une partie déjà rejointe n'est pas une erreur : on renvoie la partie. */
+  public joinGame = async (
+    userId: string,
+    { token, location }: JoinGameInput,
+  ): Promise<GameResponse> => {
+    const result = await this.rManager
+      .Games()
+      .joinByInvitation(hashToken(token), userId, location);
+
+    switch (result.status) {
+      case "joined":
+      case "already_joined":
+        return toGameResponse(result.game);
+      case "invalid_invite":
+        throw new NotFoundError("Invitation");
+      case "own_invite":
+        throw new ConflictError(
+          "C'est votre propre invitation : partagez-la à un autre joueur",
+        );
+      case "used_invite":
+        throw new GoneError(
+          "Cette invitation a déjà été utilisée : demandez-en une nouvelle",
+        );
+      case "expired_invite":
+        throw new GoneError(
+          "Cette invitation a expiré : demandez-en une nouvelle",
+        );
+      case "too_far":
+        throw new ForbiddenError(
+          "Vous êtes trop loin des autres joueurs pour rejoindre la partie",
+        );
+      case "started":
+        throw new ConflictError(ALREADY_STARTED);
+      case "ended":
+        throw new ConflictError(ENDED);
+      case "full":
+        throw new ConflictError(FULL);
     }
   };
 

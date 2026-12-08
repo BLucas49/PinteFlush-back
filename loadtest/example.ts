@@ -1,5 +1,6 @@
 import { Client, Room } from "@colyseus/sdk";
 import { cli, Options } from "@colyseus/loadtest";
+import { joinTestGame, setupTestGame, TestGame } from "./setupGame.js";
 
 /** Délai avant chaque action, pour suivre la partie à l'œil. */
 const THINK_MS = 1_000;
@@ -11,31 +12,42 @@ interface BotPlayer {
   chips: number;
 }
 
-/** Code d'une partie lancée depuis le lobby (POST /api/auth/games/:code/start). */
-const GAME_CODE = process.env.GAME_CODE;
 /**
- * Un ticket par bot, séparés par des virgules (POST /api/auth/games/:code/ticket,
- * avec le compte de chaque joueur inscrit). Valables 5 minutes.
+ * Sans variable : les bots créent une partie et jouent entre eux.
+ * INVITE_TOKEN (+ BOT_LOCATION="lat,lng") : ils rejoignent le lobby de votre partie
+ * avec votre invitation et attendent son lancement.
+ * GAME_CODE + GAME_TICKETS (un par bot, séparés par des virgules) : ils vont
+ * directement à la table d'une partie déjà lancée.
  */
+const GAME_CODE = process.env.GAME_CODE;
+const INVITE_TOKEN = process.env.INVITE_TOKEN;
 const GAME_TICKETS = (process.env.GAME_TICKETS ?? "")
   .split(",")
   .filter(Boolean);
 
+/** Partie commune à tous les bots, préparée par le premier qui la demande. */
+let game: Promise<TestGame> | undefined;
+
+function prepareGame({ endpoint, numClients }: Options): Promise<TestGame> {
+  if (INVITE_TOKEN) return joinTestGame(endpoint, numClients, INVITE_TOKEN);
+  if (!GAME_CODE || GAME_TICKETS.length === 0) {
+    return setupTestGame(endpoint, numClients);
+  }
+  return Promise.resolve({ code: GAME_CODE, tickets: GAME_TICKETS });
+}
+
 /** Bot de test : se déclare prêt, puis checke, suit ou relance de temps en temps. */
 export async function main(options: Options) {
-  if (!GAME_CODE) throw new Error("Variable GAME_CODE manquante");
-  const ticket = GAME_TICKETS[options.clientId];
-  if (!ticket) {
-    throw new Error(
-      `GAME_TICKETS : pas de ticket pour le bot ${options.clientId + 1}`,
-    );
-  }
+  game ??= prepareGame(options);
+  const { code, tickets } = await game;
+
+  // Pas de ticket : plus de place à la table pour ce bot
+  const ticket = tickets[options.clientId];
+  if (!ticket) return;
 
   const client = new Client(options.endpoint);
   client.auth.token = ticket;
-  const room: Room = await client.joinOrCreate(options.roomName, {
-    code: GAME_CODE,
-  });
+  const room: Room = await client.joinOrCreate(options.roomName, { code });
 
   room.onMessage("hand", () => {});
   room.onMessage("showdown", () => {});

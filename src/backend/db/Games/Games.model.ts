@@ -74,7 +74,28 @@ export interface PlayerResult {
   eloDelta: number;
 }
 
-/** Résultat d'une tentative pour rejoindre une partie. */
+/** Résultat d'une tentative pour rejoindre une partie avec une invitation. */
 export type JoinGameResult =
   | { status: "joined" | "already_joined"; game: Game }
-  | { status: "not_found" | "started" | "ended" | "full" };
+  | {
+      status:
+        | "invalid_invite"
+        | "own_invite"
+        | "used_invite"
+        | "expired_invite"
+        | "too_far"
+        | "started"
+        | "ended"
+        | "full";
+    };
+
+/** Résultat de la création d'une invitation. */
+export type CreateInvitationResult = {
+  status: "created" | "not_found" | "started" | "ended" | "full";
+};
+
+/** Filtres de l'historique d'un joueur (null : pas de filtre). */
+export interface HistoryFilters {
+  result: "win" | "loss" | null;
+  opponentId: string | null;
+}

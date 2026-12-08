@@ -91,6 +91,24 @@ export class GameController extends AController {
     }
   };
 
+  public invite = async (
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      const code = parseGameCode(req.params.code);
+      const invitation = await this.service.createInvitation(
+        getAuthUserId(req),
+        code,
+      );
+
+      res.status(201).json(getResponse(invitation, "Invitation créée"));
+    } catch (err) {
+      next(err);
+    }
+  };
+
   public join = async (
     req: AuthenticatedRequest,
     res: Response,

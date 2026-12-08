@@ -88,7 +88,8 @@ ENV=production node build/index.js
 | `npm run db:new <nom>`            | Crée un nouveau fichier de migration dans `db/migrations/` |
 | `npm run db:migrate`              | Applique les migrations en attente                         |
 | `npm run db:rollback`             | Annule la dernière migration                               |
-| `GAME_CODE=<code> GAME_TICKETS=<t1>,<t2> npm run bots` | 2 bots qui jouent la partie `<code>` lancée (un ticket de table par bot) |
+| `npm run bots`                    | Crée et lance une partie de test, puis y fait jouer 2 bots (serveur démarré) |
+| `$env:INVITE_TOKEN="<invitation>"; $env:BOT_LOCATION="<lat>,<lng>"; npm run bots` | PowerShell : les bots rejoignent votre partie (invitation valable 2 min), à lancer ensuite par vous |
 
 ## Structure
 

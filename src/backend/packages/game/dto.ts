@@ -2,6 +2,7 @@ import { IResponse } from "../../core/base/Response.js";
 import { BadRequestError } from "../../core/types/errors.js";
 import { readString } from "../../core/utils/validation.js";
 import { isGameCode } from "../../core/utils/gameCode.js";
+import { isInviteToken } from "../../core/utils/invite.js";
 import { GAME_CONFIG } from "../../../rooms/GameRoom.js";
 
 export const GAME_NAME_MAX_LENGTH = 50;
@@ -76,6 +77,11 @@ export function parseCreateGameInput(body: unknown): CreateGameInput {
     );
   }
 
+  return { name, players, location: readLocation(body) };
+}
+
+/** Position GPS du joueur, envoyée à la création et à l'inscription. */
+function readLocation(body: Record<string, unknown>): Coordinates {
   const { location } = body;
   if (!isRecord(location)) {
     throw new BadRequestError(
@@ -84,12 +90,8 @@ export function parseCreateGameInput(body: unknown): CreateGameInput {
   }
 
   return {
-    name,
-    players,
-    location: {
-      latitude: readCoordinate(location, "latitude", 90),
-      longitude: readCoordinate(location, "longitude", 180),
-    },
+    latitude: readCoordinate(location, "latitude", 90),
+    longitude: readCoordinate(location, "longitude", 180),
   };
 }
 
@@ -112,11 +114,25 @@ export interface GameLobbyResponse extends GameResponse {
 }
 
 export interface JoinGameInput {
-  code: string;
+  token: string;
+  location: Coordinates;
+}
+
+/** Invitation à transmettre au joueur invité (QR code ou saisie). */
+export interface InvitationResponse extends IResponse {
+  token: string;
+  /** Durée de validité restante, en secondes. */
+  expiresIn: number;
 }
 
 export function parseJoinGameInput(body: unknown): JoinGameInput {
-  return { code: parseGameCode(readString(body, "code", { max: 20 })) };
+  if (!isRecord(body)) throw new BadRequestError();
+
+  const token = readString(body, "token", { max: 20 }).toUpperCase();
+  if (!isInviteToken(token)) {
+    throw new BadRequestError("Invitation invalide");
+  }
+  return { token, location: readLocation(body) };
 }
 
 /** Code reçu dans le corps ou dans l'URL, normalisé en majuscules. */
