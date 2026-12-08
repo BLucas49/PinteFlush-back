@@ -15,6 +15,37 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+  # Applique les migrations puis s'arrête, avant le démarrage de l'API
+  migrate:
+    image: ghcr.io/amacneil/dbmate:2
+    environment:
+      DATABASE_URL: postgres://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME}?sslmode=disable
+    volumes:
+      - ./db/migrations:/db/migrations:ro
+    command: ["--no-dump-schema", "up"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build: .
+    container_name: pinteflush-api
+    environment:
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: ${DB_NAME}
+      # Dans le réseau Docker, la base est joignable par le nom du service
+      DB_HOST: db
+      DB_PORT: 5432
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant}
+      ENV: ${ENV:-development}
+    ports:
+      - "${API_PORT:-2567}:2567"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
 volumes:
   pinte_flush_data:
     external: true

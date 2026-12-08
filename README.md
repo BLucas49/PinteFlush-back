@@ -47,7 +47,7 @@ node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 docker volume create pinte_flush_data
 
 # Démarrage de PostgreSQL 18 sur le port 5432
-docker compose up -d
+docker compose up -d db
 
 # Application des migrations
 npm run db:migrate
@@ -75,6 +75,20 @@ Le serveur démarre en mode watch sur **http://localhost:2567** (modifiable via 
 npm run build                 # compile dans build/
 ENV=production node build/index.js
 ```
+
+## Tout lancer avec Docker (API + base)
+
+Il faut seulement le fichier `.env` et le volume `pinte_flush_data`.
+
+```bash
+docker compose up -d --build   # base, migrations, puis API sur http://localhost:2567
+docker compose logs -f api     # suivre les logs du serveur
+docker compose down            # tout arrêter (les données restent dans le volume)
+```
+
+- Après une modification du code, relancer avec `--build` : le conteneur ne se recharge pas tout seul.
+- Arrêter d'abord `npm start`, qui utilise le même port (ou choisir un autre port avec la variable `API_PORT`).
+- Les migrations construisent leur URL à partir de `DB_USER`, `DB_PASSWORD` et `DB_NAME` : éviter les caractères réservés aux URL (`@ : / ? #`) dans le mot de passe.
 
 ## Scripts
 
