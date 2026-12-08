@@ -30,6 +30,12 @@ export class ConflictError extends AError {
   }
 }
 
+export class GoneError extends AError {
+  constructor(message = "La ressource n'est plus disponible") {
+    super(message, 410);
+  }
+}
+
 export class InternalServerError extends AError {
   constructor(message = "Une erreur inattendue est survenue") {
     super(message, 500);

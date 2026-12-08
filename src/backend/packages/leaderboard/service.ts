@@ -41,7 +41,8 @@ export function groupByLocation(games: EndedGameRow[]): PlayingFieldResponse[] {
   const fields = new Map<string, PlayingFieldResponse>();
 
   for (const game of games) {
-    const key = `${game.location.x},${game.location.y}`;
+    // Positions GPS moyennes, jamais identiques d'une soirée à l'autre : ~100 m près
+    const key = `${game.location.x.toFixed(3)},${game.location.y.toFixed(3)}`;
     const field = fields.get(key);
     if (field === undefined) {
       fields.set(key, {

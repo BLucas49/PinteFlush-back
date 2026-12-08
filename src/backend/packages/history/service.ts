@@ -1,11 +1,16 @@
 import { AService } from "../../core/base/Service.js";
 import { NotFoundError } from "../../core/types/errors.js";
-import { GameSummaryRow, GameWinnerRow } from "../../db/Games/Games.model.js";
+import {
+  GameSummaryRow,
+  GameWinnerRow,
+  HistoryFilters,
+} from "../../db/Games/Games.model.js";
 import {
   GameSummaryResponse,
   getHistoryCursors,
   HISTORY_PAGE_SIZE,
   HistoryPageResponse,
+  OpponentsResponse,
 } from "./dto.js";
 
 export const toGameSummary = (
@@ -34,10 +39,16 @@ export class HistoryService extends AService {
   public getPage = async (
     userId: string,
     to: number,
+    filters: HistoryFilters,
   ): Promise<HistoryPageResponse> => {
     const games = this.rManager.Games();
-    const rows = await games.findHistoryPage(userId, to, HISTORY_PAGE_SIZE);
-    const total = await games.countHistory(userId);
+    const rows = await games.findHistoryPage(
+      userId,
+      to,
+      HISTORY_PAGE_SIZE,
+      filters,
+    );
+    const total = await games.countHistory(userId, filters);
 
     const summaries: GameSummaryResponse[] = [];
     for (const row of rows) {
@@ -49,6 +60,17 @@ export class HistoryService extends AService {
       games: summaries,
       total,
       ...getHistoryCursors(to, total),
+    };
+  };
+
+  public getOpponents = async (userId: string): Promise<OpponentsResponse> => {
+    const rows = await this.rManager.Games().findOpponents(userId);
+    return {
+      opponents: rows.map((row) => ({
+        id: row.id,
+        firstName: row.first_name,
+        lastName: row.last_name,
+      })),
     };
   };
 
